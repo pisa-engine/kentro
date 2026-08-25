@@ -670,7 +670,7 @@ impl KMeans {
                     .scaled_add(-1.0, &point);
 
                 // Update old centroid
-                if n_old > 0.0 {
+                if n_old > 1.0 {
                     if self.use_medoids {
                         // For medoids, find the best medoid from remaining points in old cluster
                         self.update_medoid_for_cluster(data, old_cluster);
@@ -984,6 +984,27 @@ mod tests {
             Err(KMeansError::InsufficientPoints(2, 3)) => {}
             _ => panic!("Expected InsufficientPoints error"),
         }
+    }
+
+    #[test]
+    fn test_balanced_kmeans_singleton_cluster_no_nan_panic() {
+        // A tight group of points plus one distant outlier: the outlier starts
+        // out as its own singleton cluster, and rebalancing has to move points
+        // out of it. Removing the last point from a cluster used to divide by
+        // (n_old - 1.0) == 0.0, producing a NaN centroid and a later
+        // `partial_cmp().unwrap()` panic on the NaN cost.
+        let data = Array2::from_shape_vec(
+            (9, 2),
+            vec![
+                0.0, 0.0, 0.1, 0.1, 0.2, 0.0, 0.0, 0.2, 5.0, 5.0, 5.1, 5.1, 5.2, 5.0, 5.0, 5.2,
+                50.0, 50.0,
+            ],
+        )
+        .unwrap();
+
+        let mut kmeans = KMeans::new(3).with_balanced(true).with_max_balance_diff(1);
+        let clusters = kmeans.train(data.view(), None).unwrap();
+        assert_eq!(clusters.len(), 3);
     }
 
     #[test]
